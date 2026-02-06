@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chularat Group - Advanced Analytics Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Sarabun', sans-serif; background-color: #f1f5f9; }
+        .nav-active { background-color: #4f46e5; color: white; box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.4); }
+        .nav-inactive { background-color: white; color: #64748b; border: 1px solid #e2e8f0; }
+        .chart-container { position: relative; height: 350px; width: 100%; }
+        .report-table { border-collapse: collapse; width: 100%; font-size: 11px; }
+        .report-table th, .report-table td { border: 1px solid #cbd5e1; padding: 6px 4px; text-align: right; }
+        .report-table th { background-color: #f8fafc; text-align: center; font-weight: bold; color: #334155; }
+        .report-table .label-col { text-align: left; font-weight: bold; padding-left: 12px; width: 300px; background-color: #fff !important; }
+        .report-table .section-header { background-color: #1e293b; color: white; text-align: left; font-weight: bold; font-size: 12px; padding: 8px 12px; }
+        .report-table .highlight-row { background-color: #f8fafc; }
+        .report-table .total-col { background-color: #f1f5f9; font-weight: bold; }
+        .report-table .sub-label { padding-left: 24px; font-weight: normal; color: #64748b; }
+        .text-red-500 { color: #ef4444; }
+        .text-green-600 { color: #16a34a; }
+        .modal-overlay { background-color: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+        .edit-input { width: 100%; padding: 4px; border: 1px solid #e2e8f0; border-radius: 4px; text-align: right; font-size: 11px; }
+        .label-input { width: 100%; padding: 4px; border: 1px solid #e2e8f0; border-radius: 4px; text-align: left; font-size: 11px; font-weight: bold; background: #fdfdfd; }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body class="p-4 md:p-6 lg:p-8">
+    <div class="max-w-[1600px] mx-auto">
+        <!-- HEADER -->
+        <header class="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 gap-6 no-print">
+            <div class="flex items-center gap-4">
+                <div class="p-3 bg-indigo-600 rounded-2xl shadow-lg shadow-indigo-200">
+                    <i data-lucide="hospital" class="text-white w-8 h-8"></i>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-800 tracking-tight">Chularat Hospital Group</h1>
+                    <p class="text-slate-500 text-sm font-medium">Dashboard วิเคราะห์ข้อมูลและเปรียบเทียบรายงาน (Updated Data 2024-2026)</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <div class="flex bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
+                    <button onclick="switchMode('single')" id="mode-single-btn" class="px-6 py-2 rounded-lg text-sm font-bold nav-active">วิเคราะห์รายสาขา</button>
+                    <button onclick="switchMode('compare')" id="mode-compare-btn" class="px-6 py-2 rounded-lg text-sm font-bold nav-inactive ml-2">เปรียบเทียบ YTD</button>
+                </div>
+                <button onclick="clearLocalStorage()" class="p-2 text-slate-400 hover:text-red-500 transition-colors" title="ล้างค่าที่จำไว้ทั้งหมด (Reset)">
+                    <i data-lucide="trash-2" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- VIEW 1: SINGLE BRANCH -->
+        <div id="view-single">
+            <div class="flex flex-col md:flex-row gap-4 mb-8 no-print justify-between items-center bg-white p-4 rounded-3xl shadow-sm border border-slate-200">
+                <!-- Branch Selection Dropdown -->
+                <div class="flex items-center gap-3 bg-slate-100 p-2 rounded-xl border border-slate-200">
+                    <div class="p-2 bg-white rounded-lg shadow-sm">
+                        <i data-lucide="building-2" class="w-5 h-5 text-indigo-600"></i>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">เลือกสาขา:</span>
+                        <select id="branch-select" onchange="setBranch(this.value)" class="text-sm font-bold text-slate-700 bg-transparent outline-none cursor-pointer min-w-[200px]">
+                            <!-- Options will be populated by JS -->
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <div class="flex items-center gap-3">
+                        <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">เลือกหัวข้อ:</span>
+                        <select id="sub-cat-select" onchange="setSubCategory(this.value)" class="text-sm font-bold text-slate-700 bg-white border border-slate-200 rounded-xl px-4 py-2 outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm">
+                            <option value="A-Class" class="font-bold text-indigo-600">A-Class</option>
+                            <option value="OPD-M" selected>OPD-M</option>
+                            <option value="OPD-C">OPD-C</option>
+                            <option value="OPD-G">OPD-G</option>
+                            <option value="OPD-GS">OPD-GS</option>
+                            <option value="IPD-M">IPD-M</option>
+                            <option value="IPD-C">IPD-C</option>
+                            <option value="IPD-G">IPD-G</option>
+                            <option value="IPD-GS">IPD-GS</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts & KPI -->
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
+                <div class="lg:col-span-3 bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-center mb-8">
+                        <div>
+                            <h2 class="text-xl font-bold text-slate-800">แนวโน้มรายได้ (Monthly Revenue)</h2>
+                            <p class="text-slate-400 text-xs mt-1" id="chart-sub-label"></p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="singleBranchChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="bg-indigo-600 p-8 rounded-[2.5rem] shadow-xl text-white flex flex-col justify-center">
+                    <h3 class="text-indigo-100 text-xs font-bold uppercase tracking-widest mb-2">จำนวนคนไข้ 2026 (YTD)</h3>
+                    <div id="patient-total-display" class="text-5xl font-black mb-1">0</div>
+                    <p id="patient-growth-display" class="text-indigo-200 text-xs font-medium"></p>
+                    <div class="mt-8 pt-8 border-t border-indigo-500/30">
+                        <div class="flex justify-between items-end mb-4">
+                            <span class="text-xs font-bold text-indigo-100">รายได้รวม 2026 (YTD)</span>
+                            <span id="revenue-ytd-val" class="text-lg font-bold">฿0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Table Section -->
+            <div class="bg-white rounded-[2.5rem] border border-slate-200 shadow-sm overflow-hidden mb-12">
+                <div class="px-8 py-6 border-b border-slate-100 flex flex-col md:flex-row justify-between items-center bg-slate-50/50 gap-4">
+                    <h3 class="font-bold text-slate-700 flex items-center gap-2">
+                        <i data-lucide="table-2" class="w-5 h-5 text-indigo-500"></i>
+                        REPORT: ตารางข้อมูลรายเดือนเปรียบเทียบเชิงลึก (2024-2026)
+                    </h3>
+                    <div class="flex gap-2 no-print flex-wrap justify-end">
+                        <!-- CSV Upload Input (Hidden) -->
+                        <input type="file" id="csv-upload" accept=".csv" class="hidden" onchange="handleFileUpload(this)">
+                        
+                        <button onclick="document.getElementById('csv-upload').click()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg transition-all mr-2">
+                            <i data-lucide="upload" class="w-4 h-4"></i> Import CSV
+                        </button>
+
+                        <button onclick="openEditModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg transition-all mr-2">
+                            <i data-lucide="edit-3" class="w-4 h-4"></i> แก้ไขข้อมูล / ชื่อหัวข้อ
+                        </button>
+                        <button onclick="window.print()" class="bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all">
+                            <i data-lucide="printer" class="w-4 h-4"></i> พิมพ์ PDF
+                        </button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto p-6">
+                    <div id="table-injection-point"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 2: COMPARE -->
+        <div id="view-compare" class="hidden">
+            <!-- Compare Controls -->
+            <div class="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm mb-8">
+                <h3 class="font-bold text-slate-700 mb-4 flex items-center gap-2">
+                    <i data-lucide="settings-2" class="w-5 h-5 text-indigo-500"></i>
+                    ตั้งค่าการเปรียบเทียบ (Comparison Settings)
+                </h3>
+                <div class="flex flex-col md:flex-row gap-6">
+                    <div class="flex-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase block mb-2">เลือกสาขาที่ต้องการเปรียบเทียบ (เลือกได้สูงสุด 3 สาขา):</label>
+                        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2" id="compare-branch-checkboxes">
+                            <!-- JS Will Inject Checkboxes Here -->
+                        </div>
+                    </div>
+                    <div class="w-full md:w-72">
+                        <label class="text-[10px] font-black text-slate-400 uppercase block mb-2">เลือกหัวข้อสำหรับเปรียบเทียบ:</label>
+                        <select id="compare-sub-cat-select" onchange="updateCompareView()" class="w-full text-sm font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm">
+                            <option value="A-Class">A-Class</option>
+                            <option value="OPD-M" selected>OPD-M</option>
+                            <option value="OPD-C">OPD-C</option>
+                            <option value="OPD-G">OPD-G</option>
+                            <option value="OPD-GS">OPD-GS</option>
+                            <option value="IPD-M">IPD-M</option>
+                            <option value="IPD-C">IPD-C</option>
+                            <option value="IPD-G">IPD-G</option>
+                            <option value="IPD-GS">IPD-GS</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
+                 <div class="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-slate-800 mb-6">เปรียบเทียบแนวโน้มรายได้ (2024-2026)</h3>
+                    <div class="chart-container" style="height: 350px;">
+                        <canvas id="shareRevenueChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-slate-800 mb-6">เปรียบเทียบแนวโน้มจำนวนคนไข้ (2024-2026)</h3>
+                    <div class="chart-container" style="height: 350px;">
+                        <canvas id="sharePatientChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- COMPARISON SUMMARY TABLE (NEWLY ADDED) -->
+            <div class="bg-white rounded-[2.5rem] border border-slate-200 shadow-sm overflow-hidden mb-12">
+                <div class="px-8 py-6 border-b border-slate-100 bg-slate-50/50">
+                    <h3 class="font-bold text-slate-700 flex items-center gap-2">
+                        <i data-lucide="bar-chart-2" class="w-5 h-5 text-indigo-500"></i>
+                        ตารางสรุปเปรียบเทียบเชิงลึก 3 ปี (2024-2026) แยกรายเดือน
+                    </h3>
+                </div>
+                <div class="overflow-x-auto p-6">
+                    <div id="compare-table-container"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- EDIT MODAL -->
+    <div id="editModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+        <div class="modal-overlay absolute inset-0" onclick="closeEditModal()"></div>
+        <div class="bg-white rounded-[2rem] w-full max-w-[95vw] max-h-[90vh] overflow-hidden shadow-2xl relative z-10 flex flex-col">
+            <div class="p-6 border-b flex justify-between items-center bg-slate-50">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800">จัดการข้อมูลรายงานและตาราง</h2>
+                    <p class="text-slate-500 text-xs mt-1" id="modal-branch-label"></p>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="addNewRowToModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all">
+                        <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มแถว (Row)
+                    </button>
+                     <button onclick="toggleExtraColumns()" class="bg-slate-600 hover:bg-slate-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all">
+                        <i data-lucide="columns" class="w-4 h-4"></i> แสดง/ซ่อน คอลัมน์พิเศษ
+                    </button>
+                    <button onclick="closeEditModal()" class="p-2 hover:bg-slate-200 rounded-full transition-all">
+                        <i data-lucide="x" class="w-6 h-6 text-slate-400"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1">
+                <div id="modal-form-container"></div>
+            </div>
+            <div class="p-6 border-t bg-slate-50 flex justify-end gap-3">
+                <button onclick="closeEditModal()" class="px-6 py-2 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-200 transition-all">ยกเลิก</button>
+                <button onclick="saveDataFromModal()" class="px-8 py-2 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg transition-all">บันทึกข้อมูลทั้งหมด</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let activeMode = 'single';
+        let activeBranch = 'chularat3';
+        let activeSubCat = 'OPD-M';
+        let showAverageColumn = true;
+        let compareSelectedBranches = ['chularat3', 'rayong']; 
+        let charts = { line: null, compareRev: null, comparePat: null };
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                
+        const fmt = (v) => new Intl.NumberFormat('th-TH', {minimumFractionDigits: 0, maximumFractionDigits: 0}).format(v || 0);
+        const fmtDec = (v) => new Intl.NumberFormat('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(v || 0);
+        const fmtPct = (v) => (v > 0 ? '+' : '') + (v || 0).toFixed(1) + '%';
+        const getPctColor = (v) => v < 0 ? 'text-red-500' : 'text-green-600';
+
+        // Helper to convert HEX to RGBA with opacity
+        const hexToRgba = (hex, alpha) => {
+            const r = parseInt(hex.slice(1, 3), 16);
+            const g = parseInt(hex.slice(3, 5), 16);
+            const b = parseInt(hex.slice(5, 7), 16);
+            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        };
+
+        let customDataRows = {};
+        
+        let customBaseLabels = {
+            'revenue_2024': '2024',
+            'revenue_2025': '2025',
+            'revenue_2026': '2026',
+            'rev_avg_24': 'Average 2024',
+            'rev_avg_25': 'Average 2025',
+            'rev_diff_25_26': 'ผลต่าง (เพิ่ม/ลด) ระหว่างปี 2025-2026',
+            'rev_pct_yoy': '(%) การเปลี่ยนแปลงเทียบระหว่างปี',
+            'rev_pct_mom': '(%) เทียบเดือนปัจจุบันกับเดือนก่อน',
+
+            'patients_2024': 'จำนวนคน 2024',
+            'patients_2025': 'จำนวนคน 2025',
+            'patients_2026': 'จำนวนคน 2026',
+            'pat_avg_24': 'Average 2024',
+            'pat_avg_25': 'Average 2025',
+            'pat_diff_25_26': 'ผลต่าง (เพิ่ม/ลด) ระหว่างปี 2025-2026',
+            'pat_pct_yoy': '(%) การเปลี่ยนแปลงเทียบระหว่างปี',
+            'pat_pct_mom': '(%) เทียบเดือนปัจจุบันกับเดือนก่อน',
+
+            'rpp_24': 'เฉลี่ยต่อคน 2024 (บาท)',
+            'rpp_25': 'เฉลี่ยต่อคน 2025 (บาท)',
+            'rpp_26': 'เฉลี่ยต่อคน 2026 (บาท)'
+        };
+
+        function getZeroData() {
+            return {
+                revenue: { 2024: Array(12).fill(0), 2025: Array(12).fill(0), 2026: Array(12).fill(0) },
+                patients: { 2024: Array(12).fill(0), 2025: Array(12).fill(0), 2026: Array(12).fill(0) }
+            };
+        }
+
+        const allHospitalData = {
+            chularat1: { title: "จุฬารัตน์ 1", color: '#4f46e5', categories: {} },
+            chularat2: { title: "จุฬารัตน์ 2", color: '#dc2626', categories: {} },
+            chularat3: { title: "จุฬารัตน์ 3", color: '#059669', categories: {} }, 
+            chularat3aclass: { title: "จุฬารัตน์ 3 (A-Class)", color: '#0ea5e9', categories: {} },
+            chularat4: { title: "จุฬารัตน์ 4", color: '#2563eb', categories: {} },
+            chularat5: { title: "จุฬารัตน์ 5", color: '#d97706', categories: {} },
+            chularat6: { title: "จุฬารัตน์ 6", color: '#db2777', categories: {} },
+            chularat7: { title: "จุฬารัตน์ 7", color: '#7c3aed', categories: {} },
+            chularat8: { title: "จุฬารัตน์ 8", color: '#0891b2', categories: {} },
+            chularat9: { title: "จุฬารัตน์ 9", color: '#4f46e5', categories: {} },
+            chularat10: { title: "จุฬารัตน์ 10", color: '#be185d', categories: {} },
+            chularat11: { title: "จุฬารัตน์ 11", color: '#15803d', categories: {} },
+            chularat12: { title: "จุฬารัตน์ 12", color: '#b45309', categories: {} },
+            cholvaej: { title: "ชลเวช", color: '#0ea5e9', categories: {} },
+            b304: { title: "304", color: '#f59e0b', categories: {} },
+            rayong: { title: "ระยอง", color: '#10b981', categories: {} },
+            chachoengsao: { title: "ฉะเชิงเทรา", color: '#8b5cf6', categories: {} },
+            clinic304: { title: "304 คลินิก", color: '#f97316', categories: {} }
+        };
+
+        const subCats = ['A-Class', 'OPD-M', 'OPD-C', 'OPD-G', 'OPD-GS', 'IPD-M', 'IPD-C', 'IPD-G', 'IPD-GS'];
+        
+        // INITIALIZE ALL WITH ZERO
+        Object.keys(allHospitalData).forEach(key => {
+            subCats.forEach(cat => {
+                allHospitalData[key].categories[cat] = getZeroData();
+            });
+            customDataRows[key] = {};
+            subCats.forEach(cat => customDataRows[key][cat] = []);
+        });
+
+        // --- PERSISTENCE LOGIC (LOCAL STORAGE) ---
+        function saveToLocalStorage() {
+            try {
+                localStorage.setItem('chularat_dashboard_data_v2', JSON.stringify(allHospitalData));
+                localStorage.setItem('chularat_dashboard_labels_v2', JSON.stringify(customBaseLabels));
+                localStorage.setItem('chularat_dashboard_customrows_v2', JSON.stringify(customDataRows));
+            } catch (e) {
+                console.error("Save failed:", e);
+                alert("Storage full! Cannot save changes automatically.");
+            }
+        }
+
+        function loadFromLocalStorage() {
+            try {
+                const storedData = localStorage.getItem('chularat_dashboard_data_v2');
+                const storedLabels = localStorage.getItem('chularat_dashboard_labels_v2');
+                const storedCustom = localStorage.getItem('chularat_dashboard_customrows_v2');
+
+                if (storedData) {
+                    const parsedData = JSON.parse(storedData);
+                    Object.keys(parsedData).forEach(br => {
+                        if (allHospitalData[br]) {
+                            allHospitalData[br] = parsedData[br];
+                        }
+                    });
+                }
+                if (storedLabels) {
+                    const parsedLabels = JSON.parse(storedLabels);
+                    Object.assign(customBaseLabels, parsedLabels);
+                }
+                if (storedCustom) {
+                    customDataRows = JSON.parse(storedCustom);
+                }
+            } catch (e) {
+                console.error("Load failed:", e);
+            }
+        }
+
+        function clearLocalStorage() {
+            if(confirm('คุณต้องการล้างข้อมูลที่บันทึกไว้ทั้งหมดหรือไม่? ข้อมูลจะหายไปและกลับเป็นค่าเริ่มต้น (0)')) {
+                localStorage.removeItem('chularat_dashboard_data_v2');
+                localStorage.removeItem('chularat_dashboard_labels_v2');
+                localStorage.removeItem('chularat_dashboard_customrows_v2');
+                location.reload();
+            }
+        }
+
+        function populateBranchSelect() {
+            const select = document.getElementById('branch-select');
+            select.innerHTML = '';
+            const compareContainer = document.getElementById('compare-branch-checkboxes');
+            compareContainer.innerHTML = '';
+
+            Object.keys(allHospitalData).forEach(key => {
+                const option = document.createElement('option');
+                option.value = key;
+                option.innerText = allHospitalData[key].title;
+                if(key === activeBranch) option.selected = true;
+                select.appendChild(option);
+
+                const checkboxDiv = document.createElement('div');
+                checkboxDiv.className = 'flex items-center space-x-2 bg-slate-50 p-2 rounded-lg border border-slate-100';
+                const isChecked = compareSelectedBranches.includes(key);
+                checkboxDiv.innerHTML = `
+                    <input type="checkbox" id="chk-${key}" value="${key}" ${isChecked ? 'checked' : ''} onchange="handleCompareCheck(this)" class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500">
+                    <label for="chk-${key}" class="text-xs font-bold text-slate-600 cursor-pointer select-none truncate">${allHospitalData[key].title}</label>
+                `;
+                compareContainer.appendChild(checkboxDiv);
+            });
+        }
+
+        function handleCompareCheck(checkbox) {
+            if (checkbox.checked) {
+                if (compareSelectedBranches.length >= 3) {
+                    checkbox.checked = false;
+                    alert('เลือกเปรียบเทียบได้สูงสุด 3 สาขาครับ');
+                    return;
+                }
+                compareSelectedBranches.push(checkbox.value);
+            } else {
+                compareSelectedBranches = compareSelectedBranches.filter(b => b !== checkbox.value);
+            }
+            updateCompareView();
+        }
+
+        function updateCompareView() {
+            const cat = document.getElementById('compare-sub-cat-select').value;
+            renderComparison(compareSelectedBranches, cat);
+        }
+
+        function switchMode(mode) {
+            activeMode = mode;
+            document.getElementById('mode-single-btn').className = mode === 'single' ? 'px-6 py-2 rounded-lg text-sm font-bold nav-active' : 'px-6 py-2 rounded-lg text-sm font-bold nav-inactive ml-2';
+            document.getElementById('mode-compare-btn').className = mode === 'compare' ? 'px-6 py-2 rounded-lg text-sm font-bold nav-active ml-2' : 'px-6 py-2 rounded-lg text-sm font-bold nav-inactive ml-2';
+            document.getElementById('view-single').classList.toggle('hidden', mode !== 'single');
+            document.getElementById('view-compare').classList.toggle('hidden', mode !== 'compare');
+            if (mode === 'compare') {
+                updateCompareView();
+            } else {
+                updateDashboard();
+            }
+        }
+
+        function setBranch(br) {
+            activeBranch = br;
+            updateDashboard();
+        }
+
+        function setSubCategory(cat) {
+            activeSubCat = cat;
+            updateDashboard();
+        }
+
+        function toggleExtraColumns() {
+            showAverageColumn = !showAverageColumn;
+            openEditModal(); 
+        }
+
+        function updateDashboard() {
+            const branch = allHospitalData[activeBranch];
+            const data = branch.categories[activeSubCat];
+            document.getElementById('chart-sub-label').innerText = `${branch.title} • ${activeSubCat}`;
+                        
+            const totalPat = data.patients[2026].reduce((a,b)=>a+b, 0);
+            const prevPat = data.patients[2025].reduce((a,b)=>a+b, 0);
+            const patGrowth = prevPat > 0 ? ((totalPat - prevPat) / prevPat) * 100 : 0;
+
+            document.getElementById('patient-total-display').innerText = fmt(totalPat);
+            document.getElementById('patient-growth-display').innerHTML = `
+                <i data-lucide="${patGrowth >= 0 ? 'trending-up' : 'trending-down'}" class="inline w-3 h-3 mr-1"></i>
+                ${fmtPct(patGrowth)} เทียบปี 2025
+            `;
+
+            const totalRev = data.revenue[2026].reduce((a,b)=>a+b, 0);
+            document.getElementById('revenue-ytd-val').innerText = `฿${fmt(totalRev)}`;
+
+            renderMainLineChart(data);
+            renderTable(data);
+            lucide.createIcons();
+        }
+
+        function renderMainLineChart(data) {
+            const ctx = document.getElementById('singleBranchChart').getContext('2d');
+            if (charts.line) charts.line.destroy();
+            charts.line = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: months,
+                    datasets: [
+                        { label: '2024', data: data.revenue[2024], borderColor: '#f43f5e', borderWidth: 2, pointStyle: 'rectRot', fill: false, tension: 0.3 },
+                        { label: '2025', data: data.revenue[2025], borderColor: '#6366f1', borderWidth: 2, pointStyle: 'circle', fill: false, tension: 0.3 },
+                        { label: '2026', data: data.revenue[2026], borderColor: '#10b981', borderWidth: 4, pointStyle: 'rect', pointRadius: 5, fill: false, tension: 0.1 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { display: true, position: 'top' } },
+                    scales: { y: { beginAtZero: false, ticks: { callback: v => (v/1000000).toFixed(1) + 'M' } } }
+                }
+            });
+        }
+
+        function calcRow(dataArr, type) {
+            if(type === 'avg') return dataArr.reduce((a,b)=>a+b,0) / 12; 
+            if(type === 'sum') return dataArr.reduce((a,b)=>a+b,0);
+        }
+
+        function renderTable(data) {
+            const r24 = data.revenue[2024], r25 = data.revenue[2025], r26 = data.revenue[2026];
+            const p24 = data.patients[2024], p25 = data.patients[2025], p26 = data.patients[2026];
+            
+            const customs = customDataRows[activeBranch][activeSubCat] || [];
+
+            const td = (v, isMoney=false) => `<td>${isMoney ? fmt(v) : fmt(v)}</td>`;
+            const tdPct = (v) => `<td class="${getPctColor(v)}">${fmtPct(v)}</td>`;
+            const tdRed = (v, isMoney=false) => `<td class="${v<0 ? 'text-red-500' : ''}">${isMoney ? fmt(v) : fmt(v)}</td>`;
+
+            const avgRev24 = r24.reduce((a,b)=>a+b,0)/12;
+            const avgRev25 = r25.reduce((a,b)=>a+b,0)/12;
+            const diffRev2526 = r26.map((v,i) => v - r25[i]);
+            const totalDiffRev2526 = diffRev2526.reduce((a,b)=>a+b,0);
+            
+            const pctYoYRev = r26.map((v,i) => r25[i] ? ((v - r25[i])/r25[i])*100 : 0);
+            const sumR25 = r25.reduce((a,b)=>a+b,0);
+            const totalPctYoYRev = sumR25 ? ((r26.reduce((a,b)=>a+b,0) - sumR25) / sumR25)*100 : 0;
+
+            const pctMoMRev = r26.map((v,i) => (i>0 && r26[i-1]) ? ((v - r26[i-1])/r26[i-1])*100 : 0);
+
+            const avgPat24 = p24.reduce((a,b)=>a+b,0)/12;
+            const avgPat25 = p25.reduce((a,b)=>a+b,0)/12;
+            const diffPat2526 = p26.map((v,i) => v - p25[i]);
+            const pctYoYPat = p26.map((v,i) => p25[i] ? ((v - p25[i])/p25[i])*100 : 0);
+            const pctMoMPat = p26.map((v,i) => (i>0 && p26[i-1]) ? ((v - p26[i-1])/p26[i-1])*100 : 0);
+
+            const revPerPat24 = r24.map((v,i) => p24[i] ? v/p24[i] : 0);
+            const revPerPat25 = r25.map((v,i) => p25[i] ? v/p25[i] : 0);
+            const revPerPat26 = r26.map((v,i) => p26[i] ? v/p26[i] : 0);
+
+            let html = `<table class="report-table">
+                <thead>
+                    <tr>
+                        <th class="label-col text-indigo-800">${allHospitalData[activeBranch].title}</th>
+                        ${months.map(m=>`<th>${m}</th>`).join('')}
+                        <th class="total-col">Total</th>
+                        ${showAverageColumn ? '<th class="total-col bg-slate-100">Average</th>' : ''}
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- REVENUE SECTION -->
+                    <tr class="highlight-row"><td class="label-col font-bold text-right">${customBaseLabels.revenue_2024}</td>${r24.map(v=>td(v,1)).join('')}<td class="total-col">${fmt(calcRow(r24,'sum'))}</td>${showAverageColumn ? `<td class="total-col">${fmt(avgRev24)}</td>` : ''}</tr>
+                    <tr class="highlight-row"><td class="label-col font-bold text-right">${customBaseLabels.revenue_2025}</td>${r25.map(v=>td(v,1)).join('')}<td class="total-col">${fmt(calcRow(r25,'sum'))}</td>${showAverageColumn ? `<td class="total-col">${fmt(avgRev25)}</td>` : ''}</tr>
+                    <tr class="highlight-row"><td class="label-col font-bold text-right">${customBaseLabels.revenue_2026}</td>${r26.map(v=>td(v,1)).join('')}<td class="total-col">${fmt(calcRow(r26,'sum'))}</td>${showAverageColumn ? `<td class="total-col">-</td>` : ''}</tr>
+                    
+                    <tr class="bg-white"><td class="label-col text-right font-bold">${customBaseLabels.rev_avg_24}</td>${months.map(()=>`<td>${fmt(avgRev24)}</td>`).join('')}<td class="total-col">${fmt(calcRow(r24,'sum'))}</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+                    <tr class="bg-white"><td class="label-col text-right font-bold">${customBaseLabels.rev_avg_25}</td>${months.map(()=>`<td>${fmt(avgRev25)}</td>`).join('')}<td class="total-col">${fmt(calcRow(r25,'sum'))}</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+                    
+                    <tr class="bg-slate-50"><td class="label-col text-right font-bold">${customBaseLabels.rev_diff_25_26}</td>${diffRev2526.map(v=>tdRed(v,1)).join('')}<td class="total-col ${totalDiffRev2526<0?'text-red-500':''}">${fmt(totalDiffRev2526)}</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+                    <tr class="bg-white"><td class="label-col text-right">${customBaseLabels.rev_pct_yoy}</td>${pctYoYRev.map(v=>tdPct(v)).join('')}<td class="total-col ${getPctColor(totalPctYoYRev)}">${fmtPct(totalPctYoYRev)}</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+                    <tr class="bg-white border-b-2 border-slate-300"><td class="label-col text-right">${customBaseLabels.rev_pct_mom}</td>${pctMoMRev.map(v=>tdPct(v)).join('')}<td class="total-col">-</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+
+                    <!-- PATIENTS SECTION -->
+                    <tr class="highlight-row"><td class="label-col font-bold text-right">${customBaseLabels.patients_2024}</td>${p24.map(v=>td(v)).join('')}<td class="total-col">${fmt(calcRow(p24,'sum'))}</td>${showAverageColumn ? `<td class="total-col">${fmt(avgPat24)}</td>` : ''}</tr>
+                    <tr class="highlight-row"><td class="label-col font-bold text-right">${customBaseLabels.patients_2025}</td>${p25.map(v=>td(v)).join('')}<td class="total-col">${fmt(calcRow(p25,'sum'))}</td>${showAverageColumn ? `<td class="total-col">${fmt(avgPat25)}</td>` : ''}</tr>
+                    <tr class="highlight-row"><td class="label-col font-bold text-right">${customBaseLabels.patients_2026}</td>${p26.map(v=>td(v)).join('')}<td class="total-col">${fmt(calcRow(p26,'sum'))}</td>${showAverageColumn ? `<td class="total-col">-</td>` : ''}</tr>
+
+                    <tr class="bg-white"><td class="label-col text-right font-bold">${customBaseLabels.pat_avg_24}</td>${months.map(()=>`<td>${fmt(avgPat24)}</td>`).join('')}<td class="total-col">${fmt(calcRow(p24,'sum'))}</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+                    <tr class="bg-white"><td class="label-col text-right font-bold">${customBaseLabels.pat_avg_25}</td>${months.map(()=>`<td>${fmt(avgPat25)}</td>`).join('')}<td class="total-col">${fmt(calcRow(p25,'sum'))}</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+
+                    <tr class="bg-slate-50"><td class="label-col text-right font-bold">${customBaseLabels.pat_diff_25_26}</td>${diffPat2526.map(v=>tdRed(v)).join('')}<td class="total-col ${calcRow(diffPat2526,'sum')<0?'text-red-500':''}">${fmt(calcRow(diffPat2526,'sum'))}</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+                    <tr class="bg-white"><td class="label-col text-right">${customBaseLabels.pat_pct_yoy}</td>${pctYoYPat.map(v=>tdPct(v)).join('')}<td class="total-col">-</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+                    <tr class="bg-white border-b-2 border-slate-300"><td class="label-col text-right">${customBaseLabels.pat_pct_mom}</td>${pctMoMPat.map(v=>tdPct(v)).join('')}<td class="total-col">-</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+
+                    <!-- REV PER PATIENT -->
+                    <tr class="bg-white"><td class="label-col text-right font-bold">${customBaseLabels.rpp_24}</td>${revPerPat24.map(v=>`<td>${fmtDec(v)}</td>`).join('')}<td class="total-col">${fmtDec(calcRow(r24,'sum')/calcRow(p24,'sum'))}</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+                    <tr class="bg-white"><td class="label-col text-right font-bold">${customBaseLabels.rpp_25}</td>${revPerPat25.map(v=>`<td>${fmtDec(v)}</td>`).join('')}<td class="total-col">${fmtDec(calcRow(r25,'sum')/calcRow(p25,'sum'))}</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+                    <tr class="bg-white"><td class="label-col text-right font-bold">${customBaseLabels.rpp_26}</td>${revPerPat26.map(v=>`<td>${fmtDec(v)}</td>`).join('')}<td class="total-col">${fmtDec(calcRow(r26,'sum')/calcRow(p26,'sum'))}</td>${showAverageColumn ? `<td>-</td>` : ''}</tr>
+                    
+                    ${customs.length > 0 ? `<tr class="section-header"><td colspan="15">4. ข้อมูลเพิ่มเติม (Custom Rows)</td></tr>` : ''}
+                    ${customs.map((row, rowIdx) => `
+                        <tr class="highlight-row">
+                            <td class="label-col sub-label font-bold">${row.label || `แถวอิสระ ${rowIdx + 1}`}</td>
+                            ${row.data[2026].map(v => `<td>${fmt(v)}</td>`).join('')}
+                            <td class="total-col">${fmt(row.data[2026].reduce((a,b)=>a+b,0))}</td>
+                            ${showAverageColumn ? `<td>${fmt(row.data[2026].reduce((a,b)=>a+b,0)/12)}</td>` : ''}
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>`;
+            document.getElementById('table-injection-point').innerHTML = html;
+        }
+
+        function openEditModal() {
+            const branch = allHospitalData[activeBranch];
+            const data = branch.categories[activeSubCat];
+            const customs = customDataRows[activeBranch][activeSubCat];
+            
+            document.getElementById('modal-branch-label').innerText = `${branch.title} / แผนก: ${activeSubCat}`;
+            
+            let html = `<div class="space-y-8" id="modal-rows-wrapper">
+                <div class="bg-indigo-50 p-4 rounded-xl border border-indigo-200">
+                    <h3 class="font-bold text-indigo-800 mb-2">1. ข้อมูลหลัก (Base Data)</h3>
+                    <p class="text-xs text-indigo-600 mb-4">แก้ไขตัวเลขรายได้และจำนวนคนไข้ แล้วตารางจะคำนวณส่วนอื่นๆ ให้เอง</p>
+                    <div class="overflow-x-auto"><table class="report-table bg-white">
+                        <thead><tr><th class="w-[250px]">ชื่อหัวข้อ (แก้ไขได้)</th>${months.map(m=>`<th>${m}</th>`).join('')}</tr></thead>
+                        <tbody>
+                        ${[2024, 2025, 2026].map(y => `
+                            <tr>
+                                <td><input type="text" class="label-input" data-key="revenue_${y}" value="${customBaseLabels['revenue_'+y]}"></td>
+                                ${data.revenue[y].map((v, i) => `<td><input type="number" class="edit-input" data-type="revenue" data-year="${y}" data-idx="${i}" value="${v}"></td>`).join('')}
+                            </tr>
+                        `).join('')}
+                         ${[2024, 2025, 2026].map(y => `
+                            <tr>
+                                <td><input type="text" class="label-input" data-key="patients_${y}" value="${customBaseLabels['patients_'+y]}"></td>
+                                ${data.patients[y].map((v, i) => `<td><input type="number" class="edit-input" data-type="patients" data-year="${y}" data-idx="${i}" value="${v}"></td>`).join('')}
+                            </tr>
+                        `).join('')}
+                        </tbody>
+                    </table></div>
+                </div>
+
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <h3 class="font-bold text-slate-800 mb-2">2. แก้ไขชื่อหัวข้อการคำนวณ (Calculated Row Labels)</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="space-y-2">
+                             <h4 class="font-bold text-xs text-indigo-600 border-b pb-1">กลุ่มรายได้ (Revenue Labels)</h4>
+                             ${['rev_avg_24', 'rev_avg_25', 'rev_diff_25_26', 'rev_pct_yoy', 'rev_pct_mom'].map(k => `
+                                <div class="flex flex-col"><label class="text-[10px] text-slate-400">${k}</label><input type="text" class="label-input" data-key="${k}" value="${customBaseLabels[k]}"></div>
+                             `).join('')}
+                        </div>
+                        <div class="space-y-2">
+                             <h4 class="font-bold text-xs text-emerald-600 border-b pb-1">กลุ่มคนไข้ & อื่นๆ (Patient & Other Labels)</h4>
+                             ${['pat_avg_24', 'pat_avg_25', 'pat_diff_25_26', 'pat_pct_yoy', 'pat_pct_mom', 'rpp_24', 'rpp_25', 'rpp_26'].map(k => `
+                                <div class="flex flex-col"><label class="text-[10px] text-slate-400">${k}</label><input type="text" class="label-input" data-key="${k}" value="${customBaseLabels[k]}"></div>
+                             `).join('')}
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="font-bold text-slate-800 mb-2 flex items-center gap-2">
+                        3. แถวเพิ่มเติม (Custom Rows) 
+                    </h3>
+                    <div id="custom-rows-container" class="space-y-3">
+                        ${customs.map((row, ridx) => generateCustomRowHTML(row, ridx)).join('')}
+                    </div>
+                </div>
+            </div>`;
+            document.getElementById('modal-form-container').innerHTML = html;
+            document.getElementById('editModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function generateCustomRowHTML(row, idx) {
+            return `
+            <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 custom-row-item relative" data-row-index="${idx}">
+                <button onclick="removeCustomRow(${idx})" class="absolute top-2 right-2 text-rose-500 hover:bg-rose-100 p-1 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                <div class="flex flex-col gap-2">
+                    <label class="text-xs font-bold text-slate-500">ชื่อแถว:</label>
+                    <input type="text" class="label-input custom-row-label w-full md:w-1/3 mb-2" value="${row.label}" placeholder="ระบุชื่อหัวข้อ...">
+                    <div class="overflow-x-auto">
+                        <table class="report-table w-full">
+                             <thead><tr>${months.map(m=>`<th>${m}</th>`).join('')}</tr></thead>
+                            <tbody><tr>${row.data[2026].map((v, i) => `<td><input type="number" class="edit-input custom-row-data" data-idx="${i}" value="${v}"></td>`).join('')}</tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>`;
+        }
+
+        function addNewRowToModal() {
+            const container = document.getElementById('custom-rows-container');
+            const newIdx = container.querySelectorAll('.custom-row-item').length;
+            const newRow = { label: "", data: { 2026: Array(12).fill(0) } };
+            const div = document.createElement('div');
+            div.innerHTML = generateCustomRowHTML(newRow, newIdx);
+            container.appendChild(div.firstChild);
+            lucide.createIcons();
+        }
+
+        function removeCustomRow(idx) {
+            const items = document.querySelectorAll('.custom-row-item');
+            if(items[idx]) items[idx].remove();
+        }
+
+        function closeEditModal() { document.getElementById('editModal').classList.add('hidden'); }
+
+        function saveDataFromModal() {
+            const branchData = allHospitalData[activeBranch].categories[activeSubCat];
+            
+            document.querySelectorAll('.label-input[data-key]').forEach(input => {
+                customBaseLabels[input.dataset.key] = input.value;
+            });
+
+            document.querySelectorAll('.edit-input[data-type]').forEach(input => {
+                branchData[input.dataset.type][input.dataset.year][parseInt(input.dataset.idx)] = parseFloat(input.value) || 0;
+            });
+
+            const newCustoms = [];
+            document.querySelectorAll('.custom-row-item').forEach(item => {
+                const label = item.querySelector('.custom-row-label').value;
+                const rowData = Array(12).fill(0);
+                item.querySelectorAll('.custom-row-data').forEach(input => {
+                    rowData[parseInt(input.dataset.idx)] = parseFloat(input.value) || 0;
+                });
+                newCustoms.push({ label, data: { 2026: rowData } });
+            });
+            customDataRows[activeBranch][activeSubCat] = newCustoms;
+
+            saveToLocalStorage();
+            updateDashboard();
+            closeEditModal();
+        }
+
+        function renderComparison(selectedBranches = compareSelectedBranches, selectedCat = 'OPD-M') {
+            const branches = selectedBranches.length > 0 ? selectedBranches : compareSelectedBranches;
+            
+            if (branches.length === 0) return;
+
+            // 1. Charts Logic
+            const revDatasets = [];
+            const patDatasets = [];
+
+            branches.forEach(b => {
+                const branchData = allHospitalData[b].categories[selectedCat];
+                const branchName = allHospitalData[b].title;
+                const color = allHospitalData[b].color;
+
+                // Helper to create distinct colors for years while keeping branch identity
+                // We use rgba to adjust opacity/brightness
+                // 2026: Solid base color
+                // 2025: Lighter opacity (0.6)
+                // 2024: Very light opacity (0.3)
+                
+                const color2026 = color; 
+                const color2025 = hexToRgba(color, 0.6);
+                const color2024 = hexToRgba(color, 0.3);
+
+                // 2024 (Dotted, Light)
+                revDatasets.push({ label: `${branchName} 2024`, data: branchData.revenue[2024], borderColor: color2024, backgroundColor: color2024, borderDash: [2, 2], borderWidth: 1, pointStyle: 'circle', pointRadius: 2, fill: false, tension: 0.3 });
+                patDatasets.push({ label: `${branchName} 2024`, data: branchData.patients[2024], borderColor: color2024, backgroundColor: color2024, borderDash: [2, 2], borderWidth: 1, pointStyle: 'circle', pointRadius: 2, fill: false, tension: 0.3 });
+
+                // 2025 (Dashed, Medium)
+                revDatasets.push({ label: `${branchName} 2025`, data: branchData.revenue[2025], borderColor: color2025, backgroundColor: color2025, borderDash: [5, 5], borderWidth: 2, pointStyle: 'rectRot', pointRadius: 3, fill: false, tension: 0.3 });
+                patDatasets.push({ label: `${branchName} 2025`, data: branchData.patients[2025], borderColor: color2025, backgroundColor: color2025, borderDash: [5, 5], borderWidth: 2, pointStyle: 'rectRot', pointRadius: 3, fill: false, tension: 0.3 });
+
+                // 2026 (Solid, Dark/Bold)
+                revDatasets.push({ label: `${branchName} 2026`, data: branchData.revenue[2026], borderColor: color2026, backgroundColor: color2026, borderWidth: 3, pointStyle: 'rect', pointRadius: 4, fill: false, tension: 0.3 });
+                patDatasets.push({ label: `${branchName} 2026`, data: branchData.patients[2026], borderColor: color2026, backgroundColor: color2026, borderWidth: 3, pointStyle: 'rect', pointRadius: 4, fill: false, tension: 0.3 });
+            });
+
+            if(charts.compareRev) charts.compareRev.destroy();
+            charts.compareRev = new Chart(document.getElementById('shareRevenueChart'), { type: 'line', data: { labels: months, datasets: revDatasets }, options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true } } }, scales: { y: { beginAtZero: false, ticks: { callback: v => (v/1000000).toFixed(1) + 'M' } } } } });
+
+            if(charts.comparePat) charts.comparePat.destroy();
+            charts.comparePat = new Chart(document.getElementById('sharePatientChart'), { type: 'line', data: { labels: months, datasets: patDatasets }, options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true } } }, scales: { y: { beginAtZero: false } } } });
+
+            // 2. Comparison Table Logic (Expanded to 3 Years)
+            renderComparisonTable(branches, selectedCat);
+        }
+
+        function renderComparisonTable(branches, selectedCat) {
+            const container = document.getElementById('compare-table-container');
+            const sum = arr => arr.reduce((a,b) => a+b, 0);
+            
+            // Generate header rows dynamically based on branches
+            let tableHTML = `
+                <table class="report-table">
+                    <thead>
+                        <tr>
+                            <th class="label-col bg-slate-50 sticky left-0 z-10" rowspan="2">เดือน (Month)</th>
+            `;
+
+            // Add revenue headers for each branch
+            branches.forEach(b => {
+                const title = allHospitalData[b].title;
+                const color = allHospitalData[b].color;
+                tableHTML += `<th colspan="3" style="color: ${color}; border-bottom: 2px solid ${color};" class="bg-slate-50 font-bold">${title} - Revenue</th>`;
+            });
+
+            // Add patient headers for each branch
+            branches.forEach(b => {
+                const title = allHospitalData[b].title;
+                const color = allHospitalData[b].color;
+                tableHTML += `<th colspan="3" style="color: ${color}; border-bottom: 2px solid ${color};" class="bg-slate-50 font-bold">${title} - Patients</th>`;
+            });
+
+            tableHTML += `</tr><tr>`;
+
+            // Sub-headers (Years) for Revenue
+            branches.forEach(() => {
+                tableHTML += `<th class="text-xs bg-slate-50">2024</th><th class="text-xs bg-slate-50">2025</th><th class="text-xs bg-slate-100 font-bold">2026</th>`;
+            });
+            // Sub-headers (Years) for Patients
+            branches.forEach(() => {
+                tableHTML += `<th class="text-xs bg-slate-50">2024</th><th class="text-xs bg-slate-50">2025</th><th class="text-xs bg-slate-100 font-bold">2026</th>`;
+            });
+
+            tableHTML += `</tr></thead><tbody>`;
+
+            // Rows for each month
+            months.forEach((month, idx) => {
+                tableHTML += `<tr class="highlight-row"><td class="label-col font-bold sticky left-0 bg-white z-10">${month}</td>`;
+                
+                // Revenue Data Cells
+                branches.forEach(b => {
+                    const data = allHospitalData[b].categories[selectedCat];
+                    tableHTML += `<td class="text-right">${fmt(data.revenue[2024][idx])}</td>`;
+                    tableHTML += `<td class="text-right">${fmt(data.revenue[2025][idx])}</td>`;
+                    tableHTML += `<td class="text-right font-bold bg-slate-50">${fmt(data.revenue[2026][idx])}</td>`;
+                });
+
+                // Patient Data Cells
+                branches.forEach(b => {
+                    const data = allHospitalData[b].categories[selectedCat];
+                    tableHTML += `<td class="text-right">${fmt(data.patients[2024][idx])}</td>`;
+                    tableHTML += `<td class="text-right">${fmt(data.patients[2025][idx])}</td>`;
+                    tableHTML += `<td class="text-right font-bold bg-slate-50">${fmt(data.patients[2026][idx])}</td>`;
+                });
+
+                tableHTML += `</tr>`;
+            });
+
+            // Total Row
+            tableHTML += `<tr class="total-col font-bold bg-gray-100"><td class="label-col sticky left-0 z-10">Total</td>`;
+            
+            // Revenue Totals
+            branches.forEach(b => {
+                const data = allHospitalData[b].categories[selectedCat];
+                tableHTML += `<td class="text-right">${fmt(sum(data.revenue[2024]))}</td>`;
+                tableHTML += `<td class="text-right">${fmt(sum(data.revenue[2025]))}</td>`;
+                tableHTML += `<td class="text-right text-indigo-700">${fmt(sum(data.revenue[2026]))}</td>`;
+            });
+
+            // Patient Totals
+            branches.forEach(b => {
+                const data = allHospitalData[b].categories[selectedCat];
+                tableHTML += `<td class="text-right">${fmt(sum(data.patients[2024]))}</td>`;
+                tableHTML += `<td class="text-right">${fmt(sum(data.patients[2025]))}</td>`;
+                tableHTML += `<td class="text-right text-emerald-700">${fmt(sum(data.patients[2026]))}</td>`;
+            });
+
+            tableHTML += `</tr></tbody></table>`;
+            container.innerHTML = tableHTML;
+        }
+
+        // CSV UPLOAD HANDLER
+        function handleFileUpload(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const rows = text.split('\n');
+                
+                const branchData = allHospitalData[activeBranch].categories[activeSubCat];
+                
+                // Temporary storage for parsed data
+                const newRevenue = { 2024: [], 2025: [], 2026: [] };
+                const newPatients = { 2024: [], 2025: [], 2026: [] };
+                
+                // Helper to clean and parse number
+                const cleanNum = (str) => {
+                    if (!str) return 0;
+                    return parseFloat(str.replace(/,/g, '').replace(/"/g, '').trim()) || 0;
+                };
+
+                rows.forEach(row => {
+                    if (!row.trim()) return;
+                    // Split by comma, handling potential quotes
+                    const cols = row.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/); 
+                    const firstCol = cols[0].replace(/"/g, '').trim();
+
+                    // Logic to identify rows based on first column
+                    // Revenue often starts with Year number
+                    if (['2024', '2025', '2026'].includes(firstCol)) {
+                        const year = parseInt(firstCol);
+                        // Data usually in cols 1-12
+                        const values = cols.slice(1, 13).map(cleanNum);
+                        if (values.length >= 12) {
+                            newRevenue[year] = values.slice(0, 12);
+                        }
+                    }
+                    // Patients often has "จำนวนคน" or text
+                    else if (firstCol.includes('2024') && (firstCol.includes('จำนวนคน') || firstCol.includes('Patients'))) {
+                         const values = cols.slice(1, 13).map(cleanNum);
+                         if (values.length >= 12) newPatients[2024] = values.slice(0, 12);
+                    }
+                    else if (firstCol.includes('2025') && (firstCol.includes('จำนวนคน') || firstCol.includes('Patients'))) {
+                         const values = cols.slice(1, 13).map(cleanNum);
+                         if (values.length >= 12) newPatients[2025] = values.slice(0, 12);
+                    }
+                    else if (firstCol.includes('2026') && (firstCol.includes('จำนวนคน') || firstCol.includes('Patients'))) {
+                         const values = cols.slice(1, 13).map(cleanNum);
+                         if (values.length >= 12) newPatients[2026] = values.slice(0, 12);
+                    }
+                });
+
+                // Update data if found
+                let updated = false;
+                [2024, 2025, 2026].forEach(y => {
+                    if (newRevenue[y].length === 12) { branchData.revenue[y] = newRevenue[y]; updated = true; }
+                    if (newPatients[y].length === 12) { branchData.patients[y] = newPatients[y]; updated = true; }
+                });
+
+                if (updated) {
+                    saveToLocalStorage(); // Save immediately
+                    updateDashboard();
+                    alert(`นำเข้าข้อมูลเรียบร้อยสำหรับ: ${allHospitalData[activeBranch].title} - ${activeSubCat}`);
+                } else {
+                    alert('ไม่พบข้อมูลที่ตรงกันในไฟล์ CSV กรุณาตรวจสอบรูปแบบไฟล์ (ต้องมีปี 2024, 2025, 2026)');
+                }
+                
+                // Reset input
+                input.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        window.onload = function() {
+            loadFromLocalStorage(); // Load first
+            populateBranchSelect();
+            updateDashboard();
+            lucide.createIcons();
+        };
+    </script>
+</body>
+</html>
